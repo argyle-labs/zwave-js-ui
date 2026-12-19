@@ -7,9 +7,14 @@
 #![allow(clippy::disallowed_types)]
 
 use plugin_toolkit::service::{
-    BoxFuture, Routes, Runtime, ServiceBackend, ServiceCapability, ServiceError, ServiceStatus,
-    WorkloadSpec,
+    BoxFuture, Mount, Routes, Runtime, ServiceBackend, ServiceCapability, ServiceError,
+    ServiceStatus, WorkloadSpec,
 };
+
+pub const ZWAVE_JS_UI_IMAGE: &str = "zwavejs/zwave-js-ui:11.25.2@sha256:ac4874a3cbea61c0c60002a8fd8ae05104cc8eb2eae91aa05bd184972aa06853";
+pub const PORT: u16 = 8091;
+pub const WS_PORT: u16 = 3000;
+pub const STORE_DIR: &str = "/usr/src/app/store";
 
 /// zwave-js-ui backend. Holds only the provider name; per-instance address/creds
 /// come from the instance id and `Routes` the generic `service.*` tools hand each op.
@@ -47,7 +52,7 @@ impl ServiceBackend for ZwaveJsUiBackend {
     }
 
     fn default_port(&self) -> u16 {
-        8091
+        PORT
     }
 
     /// In-workload paths holding config/data. This is ALL zwave-js-ui declares for
@@ -55,19 +60,33 @@ impl ServiceBackend for ZwaveJsUiBackend {
     /// Proxmox guests when available) snapshots these. No backup/restore code
     /// here; those are inherited from ServiceBackend's defaults.
     fn data_paths(&self) -> Vec<String> {
-        vec!["/config".to_string()]
+        vec![STORE_DIR.to_string()]
     }
 
     fn workload_spec<'a>(
         &'a self,
-        _runtime: Runtime,
-        _instance: &'a str,
-        _routes: &'a Routes,
+        runtime: Runtime,
+        instance: &'a str,
+        routes: &'a Routes,
     ) -> BoxFuture<'a, Result<WorkloadSpec, ServiceError>> {
-        // TODO: describe the zwave-js-ui workload (image/template, ports, mounts,
-        // env) for the chosen runtime. The deploy target turns this into a
-        // compose service / LXC config / VM. See deploy-target::WorkloadSpec.
-        Box::pin(async move { Err(ServiceError::unimplemented("zwave-js-ui.workload_spec")) })
+        Box::pin(async move {
+            match runtime {
+                Runtime::Docker | Runtime::Podman => Ok(WorkloadSpec {
+                    name: instance.to_string(),
+                    image: Some(ZWAVE_JS_UI_IMAGE.to_string()),
+                    env: Vec::new(),
+                    mounts: vec![Mount::volume(format!("{instance}-store"), STORE_DIR)],
+                    ports: vec![
+                        format!("{}:{PORT}", routes.publish_port(PORT)),
+                        format!("{WS_PORT}:{WS_PORT}"),
+                    ],
+                    loopback_publish: false,
+                }),
+                Runtime::Lxc | Runtime::Vm => Err(ServiceError::unimplemented(
+                    "zwave-js-ui.workload_spec (lxc/vm)",
+                )),
+            }
+        })
     }
 
     fn configure<'a>(
@@ -98,5 +117,38 @@ mod tests {
     fn declares_provider() {
         let b = ZwaveJsUiBackend::new("zwave-js-ui");
         assert_eq!(b.provider(), "zwave-js-ui");
+    }
+
+    #[tokio::test]
+    async fn workload_spec_pins_image_ports_and_mounts() {
+        let b = ZwaveJsUiBackend::new("zwave-js-ui");
+        let spec = b
+            .workload_spec(Runtime::Docker, "zwave-js-ui", &Routes::new())
+            .await
+            .unwrap();
+        assert_eq!(spec.name, "zwave-js-ui");
+        assert_eq!(spec.image.as_deref(), Some(ZWAVE_JS_UI_IMAGE));
+        assert!(ZWAVE_JS_UI_IMAGE.contains("@sha256:"));
+        assert_eq!(spec.ports, vec!["8091:8091", "3000:3000"]);
+        let targets: Vec<&str> = spec.mounts.iter().map(|m| m.target.as_str()).collect();
+        assert_eq!(targets, vec!["/usr/src/app/store"]);
+        for m in &spec.mounts {
+            assert_eq!(format!("{:?}", m.kind), "Volume", "{m:?}");
+            assert_eq!(m.validation_error(), None);
+        }
+        let sources: Vec<&str> = spec.mounts.iter().map(|m| m.source.as_str()).collect();
+        assert_eq!(sources, vec!["zwave-js-ui-store"]);
+        assert_eq!(b.data_paths(), vec!["/usr/src/app/store"]);
+    }
+
+    #[tokio::test]
+    async fn workload_spec_lxc_and_vm_are_not_yet_implemented() {
+        let b = ZwaveJsUiBackend::new("zwave-js-ui");
+        for runtime in [Runtime::Lxc, Runtime::Vm] {
+            assert!(b
+                .workload_spec(runtime, "zwave-js-ui", &Routes::new())
+                .await
+                .is_err());
+        }
     }
 }

@@ -34,6 +34,8 @@ services:
 docker compose up -d
 ```
 
+For the full walkthrough (pinned image, named volumes, memory limit, log caps, controller passthrough, stop signal), see **[docs/deploy-docker.md](docs/deploy-docker.md)**.
+
 ### Other runtimes
 
 **Podman** — the compose above works with `podman compose up -d`, or run it directly:
@@ -85,6 +87,6 @@ orca service.configure zwave-js-ui   # apply config via the upstream API
 ## Layout
 
 - `src/` — the plugin (pure Rust): the `ServiceBackend` descriptor + `configure` / `status`.
-- `docs/` — standalone operator notes.
+- `docs/` — standalone operator notes: [deploy-docker.md](docs/deploy-docker.md), [deploy-lxc.md](docs/deploy-lxc.md).
 - [CAPABILITIES.md](CAPABILITIES.md) — the service-backend contract checklist.
 - `assets/` — plugin icon.
