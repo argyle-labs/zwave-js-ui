@@ -13,5 +13,5 @@ fn main() -> plugin_toolkit::anyhow::Result<()> {
     Plugin::named("zwave-js-ui")
         .version(env!("CARGO_PKG_VERSION"))
         .service(ZwaveJsUiBackend::new("zwave-js-ui"))
-        .serve()
+        .serve(&plugin_toolkit::tool_registry::INVENTORY_DISPATCHER)
 }
