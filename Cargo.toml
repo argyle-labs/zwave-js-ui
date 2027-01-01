@@ -1,6 +1,6 @@
 [package]
 name = "zwave-js-ui"
-version = "0.1.0"
+version = "0.0.5"
 edition = "2021"
 description = "Z-Wave JS UI bridge — orca service-backend"
 
@@ -16,16 +16,11 @@ crate-type = ["rlib"]
 name = "zwave-js-ui"
 path = "src/main.rs"
 
-# zwave-js-ui is a BACKEND-ONLY orca plugin: zero #[orca_tool]s. It registers a
-# ServiceBackend over the orca socket and reaches the whole orca system
-# through plugin-toolkit alone.
 [dependencies]
-plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "main" }
+plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "feat/core-complete", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db"] }
 
 [dev-dependencies]
-plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "main" }
-tokio    = { version = "1", features = ["macros", "rt-multi-thread"] }
-tempfile = "3"
+plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "feat/core-complete", package = "orca-plugin-toolkit", default-features = false, features = ["testing"] }
 
 [lints.clippy]
 let_underscore_must_use = "deny"
